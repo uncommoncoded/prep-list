@@ -91,7 +91,7 @@ window.SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/1KEM2PCGtf7W4IDyG
 .meter.over i{background:var(--red)}
 .mlab{display:flex;justify-content:space-between;font-size:13px;color:var(--mute)}
 ol.tasks{list-style:none;margin:14px 0 0;padding:0}
-.task{display:grid;grid-template-columns:78px minmax(0,1fr) auto;gap:10px;padding:10px 0;border-top:1px solid var(--line);align-items:start}
+.task{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:10px;padding:10px 0;border-top:1px solid var(--line);align-items:start}
 .task .t{font:800 18px/1.1 "Barlow Condensed";white-space:nowrap}
 .hour{font:800 17px "Barlow Condensed";background:var(--field);border-radius:6px;padding:6px 10px;margin:12px 0 2px}
 .task .t small{display:block;font:500 12px Barlow;color:var(--mute)}
@@ -249,8 +249,17 @@ const hourLbl=(p,i)=>`Hour ${i+1} · ${hr(p.start+i*60)}–${hr(p.start+(i+1)*60
 
 function setDot(){const d=new Date($("date").value+"T12:00");const k=DAYS[isNaN(d)?0:d.getDay()];const el=$("dot");el.textContent=k[0];el.style.background=k[1];el.style.color=k[2];el.style.boxShadow=k[1]==="#222"?"0 0 0 2px #fff inset":"none"}
 
+const slRank=x=>x.st!=="Slicer"?0:/onion|tomato|pepper|cucumber|lettuce/i.test(x.name)?0:/cheese|cheddar|jack|provolone|swiss|american|parm|feta/i.test(x.name)?1:/salmon|fish|tuna/i.test(x.name)?3:2;
+const CG=["Breakfast","Cream cheese","Meats & fish","Cheese","Produce","Salads","Line pans","Bottles & dressings","Smoothies"];
+const cg=it=>{if(it.cg)return it.cg;const n=it.name,st=it.st||"Other";
+  if(["Breakfast","Cream cheese","Salads","Smoothies","Bottles & dressings"].includes(st))return st;
+  if(/cheddar|jack|provolone|swiss|american|feta|parm|mozz|cheese/i.test(n))return "Cheese";
+  if(/turkey|ham\b|salmon|beef|pastrami|chicken|bacon|tuna/i.test(n))return "Meats & fish";
+  if(st==="Produce"||/onion|tomato|lettuce|leaf|spinach|sprout|cucumber|pepper|peps|carrot|jalape|olive/i.test(n))return "Produce";
+  return st};
+const cgSort=(a,b)=>{const ga=cg(a),gb=cg(b),ia=CG.indexOf(ga),ib=CG.indexOf(gb);return (ia<0?99:ia)-(ib<0?99:ib)||ga.localeCompare(gb)||(a.st==="Slicer"?0:1)-(b.st==="Slicer"?0:1)||items.indexOf(a)-items.indexOf(b)};
 function renderCount(){
-  const by={};items.forEach(it=>(by[it.st||"Other"]??=[]).push(it));
+  const by={};[...items].sort(cgSort).forEach(it=>(by[cg(it)]??=[]).push(it));
   $("count").innerHTML=Object.keys(by).map(st=>`<div class="st">${esc(st)}</div>`+by[st].map(it=>
     `<div class="cnt" data-id="${esc(it.id)}"><div class="nm">${esc(it.name)}</div><div class="par">par ${fmt(num(it.par)*(it.sc?num($("lvl").value):1))} · ${esc(it.unit)}</div><input inputmode="decimal" aria-label="${esc(it.name)} on hand" data-c="${esc(it.id)}" value="${esc(counts[it.id]??"")}"></div>`).join("")).join("");
   mark();
@@ -299,8 +308,8 @@ function plan(){
 
 function renderPlan(){
   const p=plan();ls.set("prep.counts",counts);ls.set("prep.made",made);ls.set("prep.done",done);
-  $("tot").textContent=p.total?about(p.total).slice(1):"0 min";
-  $("totsub").textContent=`of work, roughly · ${p.hrs}h shift · ${p.list.length} tasks`;
+  $("tot").textContent=p.list.filter(x=>!x.isWait).length+" tasks";
+  $("totsub").textContent=`today · ${p.hrs}h shift`;
   const pct=Math.min(100,p.total/Math.max(1,p.end-p.start)*100);
   $("bar").style.width=pct+"%";$("meter").classList.toggle("over",p.total>p.end-p.start);
   $("m1").textContent=clock(p.start);$("m2").textContent="Clean-down "+clock(p.end);
@@ -317,37 +326,37 @@ function renderPlan(){
     if(x.cut&&!cutDone){cutDone=true;h+=`<li class="cutline">Cut line — only if time allows. Otherwise tell chef.</li>`}
     if(x.isWait){h+=`<li class="check">Nothing else left — wait for ${esc(x.name)} to be ready (${about(x.e-x.s)}).</li>`;return}
     const dn=!!done[x.k],nx=!dn&&!nextSet;if(nx)nextSet=true;
-    h+=`<li class="task${x.cut?" cut":""}${dn?" done":""}${nx?" next":""}"><div class="t"><button class="tick" data-k="${esc(x.k)}" aria-pressed="${dn}" aria-label="Mark ${esc(x.name)} done">✓</button>${about(x.time)||"—"}</div><div><div class="n">${x.n}. ${esc(x.name)}</div><div class="d">${x.isClean?"Before switching to the next foods":x.isCount?"Enter every on-hand count on the tablet":x.isPre?`${x.wait?"Start early":"Prep step"} for ${esc(x.forName)}`:`${x.y?`Prep ${x.cs} full case${x.cs>1?"s":""}/batch${x.cs>1?"es":""} → makes ${fmt(x.make)} × ${esc(x.unit)}`:`Make ${fmt(x.make)} × ${esc(x.unit)}`} · ${esc(x.st)}`}</div>${x.isPre?(x.wait?`<div class="passive">Hands-off — ready in ${about(x.wait)}. Work other tasks; make ${esc(x.forName)} as soon as it's ready.</div>`:""):x.after?`<div class="passive">Ready — make this next, before anything else.</div>`:x.ready?`<div class="passive">Hands-off — ready in ${about(x.pas)}. Work the next task.</div>`:""}${x.isPre||x.isCount||x.isClean?"":`<label class="mk">Made <input data-m="${esc(x.id)}" inputmode="decimal" value="${esc(made[x.id]??"")}" placeholder="—"><span>${esc(x.unit)}</span></label>`}</div><span class="tag p${x.pri}">${x.pri===1?"Must":x.pri===2?"Should":"If time"}</span></li>`;
+    h+=`<li class="task${x.cut?" cut":""}${dn?" done":""}${nx?" next":""}"><div class="t"><button class="tick" data-k="${esc(x.k)}" aria-pressed="${dn}" aria-label="Mark ${esc(x.name)} done">✓</button></div><div><div class="n">${x.n}. ${esc(x.name)}</div><div class="d">${x.isClean?"Before switching to the next foods":x.isCount?"Enter every on-hand count on the tablet":x.isPre?`${x.wait?"Start early":"Prep step"} for ${esc(x.forName)}`:`${x.y?`Prep ${x.cs} full case${x.cs>1?"s":""}/batch${x.cs>1?"es":""} → makes ${fmt(x.make)} × ${esc(x.unit)}`:`Make ${fmt(x.make)} × ${esc(x.unit)}`} · ${esc(x.st)}`}</div>${x.isPre?(x.wait?`<div class="passive">Hands-off — ready in ${about(x.wait)}. Work other tasks; make ${esc(x.forName)} as soon as it's ready.</div>`:""):x.after?`<div class="passive">Ready — make this next, before anything else.</div>`:x.ready?`<div class="passive">Hands-off — ready in ${about(x.pas)}. Work the next task.</div>`:""}${x.isPre||x.isCount||x.isClean?"":`<label class="mk">Made <input data-m="${esc(x.id)}" inputmode="decimal" value="${esc(made[x.id]??"")}" placeholder="—"><span>${esc(x.unit)}</span></label>`}</div><span class="tag p${x.pri}">${x.pri===1?"Must":x.pri===2?"Should":"If time"}</span></li>`;
   });
   $("tasks").innerHTML=h;renderProg(p);return p;
 }
 
 function sheetText(p){
-  const L=[`PREP LIST — ${$("date").value} — ${$("who").value||"Prepper"}`,`Shift starts ${clock(p.start)} · about ${about(p.total).slice(1)} of work · clean-down by ${hr(p.end)}`];
+  const L=[`PREP LIST — ${$("date").value} — ${$("who").value||"Prepper"}`,`Shift starts ${clock(p.start)} · clean-down by ${hr(p.end)}`];
   let cut=false,lastH=-1;p.list.forEach(x=>{const hb=hourOf(p,x);if(hb!==lastH){lastH=hb;L.push("",hourLbl(p,hb).toUpperCase())}
     if(x.isWait){L.push(`   (wait for ${x.name})`);return}if(x.cut&&!cut){cut=true;L.push("----- CUT LINE: only if time, otherwise tell chef -----")}
-    L.push(`[ ] ${x.n}. ${x.name}${x.isCount||x.isClean?"":x.isPre?` (for ${x.forName})${x.wait?` · ready in ${about(x.wait)}`:""}`:`: ${x.y?`${x.cs} case/batch (makes ${fmt(x.make)} x ${x.unit})`:`make ${fmt(x.make)} x ${x.unit}`}${x.after?" · as soon as ready":""}`}  ${about(x.time)}`)});
+    L.push(`[ ] ${x.n}. ${x.name}${x.isCount||x.isClean?"":x.isPre?` (for ${x.forName})${x.wait?` · ready in ${about(x.wait)}`:""}`:`: ${x.y?`${x.cs} case/batch (makes ${fmt(x.make)} x ${x.unit})`:`make ${fmt(x.make)} x ${x.unit}`}${x.after?" · as soon as ready":""}`}`)});
   L.push("");p.cps.forEach(c=>L.push(`By ${hr(c.at)}: #${c.n} done`));return L.join("\n");
 }
 function sheetHTML(p){
   const mk=x=>x.y?`<b>${x.cs} case${x.cs>1?"s":""}</b> <small>(${fmt(x.make)})</small>`:`<b>${fmt(x.make)}</b>`;
   const its=p.list.filter(x=>!(x.isPre||x.isCount||x.isClean||x.isWait));
   const so=[...new Set(items.map(i=>i.st))];
-  const byIx=[...its].sort((a,b)=>so.indexOf(a.st)-so.indexOf(b.st)||a.ix-b.ix);
+  const byIx=[...its].sort((a,b)=>cgSort(items[a.ix]||a,items[b.ix]||b));
   let lastSt="",page1="";
-  byIx.forEach(x=>{if(x.st!==lastSt){lastSt=x.st;page1+=`<tr><td colspan="6" class="grp">${esc(x.st)}</td></tr>`}
+  byIx.forEach(x=>{const g=cg(x);if(g!==lastSt){lastSt=g;page1+=`<tr><td colspan="6" class="grp">${esc(g)}</td></tr>`}
     page1+=`<tr><td class="bx">☐</td><td><b>${esc(x.name)}</b> <small>${esc(x.unit)}</small></td><td class="r">${fmt(x.oh)}</td><td class="r">${fmt(x.parA)}</td><td class="r">${mk(x)}</td><td class="made"></td></tr>`});
   let rows="",cut=false,lastH=-1;
   p.list.forEach(x=>{
-    {const hb=hourOf(p,x);if(hb!==lastH){lastH=hb;rows+=`<tr><td colspan="4" class="grp">${hourLbl(p,hb)}</td></tr>`}}
-    if(x.isWait){rows+=`<tr class="step"><td></td><td colspan="2">Wait for ${esc(x.name)} to be ready</td><td></td></tr>`;return}
-    if(x.cut&&!cut){cut=true;rows+=`<tr><td colspan="4" class="cut">CUT LINE — below here only if time allows. Otherwise tell the chef.</td></tr>`}
+    {const hb=hourOf(p,x);if(hb!==lastH){lastH=hb;rows+=`<tr><td colspan="3" class="grp">${hourLbl(p,hb)}</td></tr>`}}
+    if(x.isWait){rows+=`<tr class="step"><td></td><td>Wait for ${esc(x.name)} to be ready</td><td></td></tr>`;return}
+    if(x.cut&&!cut){cut=true;rows+=`<tr><td colspan="3" class="cut">CUT LINE — below here only if time allows. Otherwise tell the chef.</td></tr>`}
     const item=!(x.isPre||x.isCount||x.isClean);
     const note=x.isPre?`for ${esc(x.forName)}${x.wait?` · ready in ${about(x.wait)}`:""}`:x.after?"make as soon as ready":"";
-    rows+=`<tr class="${item?"":"step"}${x.cut?" dim":""}"><td>${x.n}</td><td class="ab">${about(x.time)}</td><td>${item?`<b>${esc(x.name)}</b>`:esc(x.name)}${note?` <small>${note}</small>`:""}</td><td class="r">${item?mk(x):""}</td></tr>`;
+    rows+=`<tr class="${item?"":"step"}${x.cut?" dim":""}"><td>${x.n}</td><td>${item?`<b>${esc(x.name)}</b>`:esc(x.name)}${note?` <small>${note}</small>`:""}</td><td class="r">${item?mk(x):""}</td></tr>`;
   });
   const cps=p.cps.map(c=>`By ${hr(c.at)} → #${c.n} done ☐`).join(" &nbsp;·&nbsp; ");
-  const head=`<p><b>Prepper:</b> ${esc($("who").value)||"____________"} &nbsp; <b>Start:</b> ${clock(p.start)} &nbsp; <b>Clean-down by:</b> ${hr(p.end)} &nbsp; <b>Work:</b> about ${about(p.total).slice(1)}</p>`;
+  const head=`<p><b>Prepper:</b> ${esc($("who").value)||"____________"} &nbsp; <b>Start:</b> ${clock(p.start)} &nbsp; <b>Clean-down by:</b> ${hr(p.end)}</p>`;
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Prep ${esc($("date").value)}</title><style>
 body{font:12.5px/1.3 Arial,sans-serif;color:#000;margin:14px}h1{font-size:20px;margin:0 0 2px}p{margin:0 0 8px}table{width:100%;border-collapse:collapse}
 th,td{border-bottom:1px solid #aaa;padding:5px 4px;text-align:left;vertical-align:middle}th{font-size:10.5px;text-transform:uppercase;border-bottom:2px solid #000}
@@ -358,7 +367,7 @@ th,td{border-bottom:1px solid #aaa;padding:5px 4px;text-align:left;vertical-alig
 <h1>Prep list — ${esc($("date").value)}</h1>${head}
 <table><thead><tr><th></th><th>Item</th><th class="r">On hand</th><th class="r">Par</th><th class="r">Make</th><th>Made</th></tr></thead><tbody>${page1||'<tr><td colspan="6">Everything at par.</td></tr>'}</tbody></table>
 <div class="pg2"><h1>Recommended timeline — ${esc($("date").value)}</h1>${head}
-<table><thead><tr><th>#</th><th>About</th><th>Task</th><th class="r">Make</th></tr></thead><tbody>${rows}</tbody></table>
+<table><thead><tr><th>#</th><th>Task</th><th class="r">Make</th></tr></thead><tbody>${rows}</tbody></table>
 <div class="f"><b>Check-ins:</b> ${cps||"—"}<br>Behind? Tell the chef at the check-in. Label &amp; date everything.</div></div>
 <script>window.onload=function(){window.print()}<\/script></body></html>`;
 }
@@ -437,7 +446,7 @@ function sheetItems(t){const rows=parseCSV(t).filter(r=>r.some(c=>c.trim()));if(
   const v=(r,n)=>{const i=col(n);return i<0?"":String(r[i]??"").trim()};const seen={};
   const out=rows.slice(1).filter(r=>v(r,"item")).map(r=>{const name=v(r,"item");let id="n_"+name.toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"");if(seen[id])id+="_"+(++seen[id]);else seen[id]=1;
     const pr=v(r,"priority").toLowerCase();const pri=/^3|if time/.test(pr)?3:/^1|must/.test(pr)?1:2;
-    return{id,name,st:v(r,"station")||"Other",unit:v(r,"unit"),par:num(v(r,"par")),yld:num(v(r,"case yield")),act:num(v(r,"minutes")),mode:/batch/i.test(v(r,"time is"))?"b":"u",pas:num(v(r,"hands-off min")),pre:v(r,"prep step"),preMin:num(v(r,"step hands-on min")),wait:num(v(r,"step hands-off min")),sc:/^(y|yes|x|true|1)$/i.test(v(r,"busy day")),pri}});
+    return{id,name,cg:v(r,"count group"),st:v(r,"station")||"Other",unit:v(r,"unit"),par:num(v(r,"par")),yld:num(v(r,"case yield")),act:num(v(r,"minutes")),mode:/batch/i.test(v(r,"time is"))?"b":"u",pas:num(v(r,"hands-off min")),pre:v(r,"prep step"),preMin:num(v(r,"step hands-on min")),wait:num(v(r,"step hands-off min")),sc:/^(y|yes|x|true|1)$/i.test(v(r,"busy day")),pri}});
   return out.length?out:null}
 async function loadSheet(){const u=String(window.SHEET_CSV_URL||ls.get("prep.sheeturl","")||"").trim();const st=$("sheetst");
   if(!u){st.textContent="No Google Sheet linked yet — using the built-in pars.";return}
